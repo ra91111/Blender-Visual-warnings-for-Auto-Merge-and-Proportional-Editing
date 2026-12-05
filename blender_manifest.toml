@@ -1,10 +1,10 @@
 schema_version = "1.0.0"
 id = "viewport_editing_warning_outline"
-version = "1.0.0"
+version = "1.0.1"
 name = "Viewport Editing Warning Outline"
 tagline = "Visual warnings for Auto Merge and Proportional Editing"
 maintainer = "Peter Gatchev"
 type = "add-on"
-tags = ["3D View", "Modeling"]
+tags = ["3D View"]
 blender_version_min = "4.5.0"
 license = ["SPDX:GPL-3.0-or-later"]
