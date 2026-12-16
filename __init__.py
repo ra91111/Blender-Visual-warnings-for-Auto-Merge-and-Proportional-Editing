@@ -10,7 +10,7 @@ from gpu_extras.batch import batch_for_shader
 
 BORDER_WIDTH = 2
 BORDER_INSET = 2
-BORDER_SPACING = 4
+BORDER_SPACING = 3
 FONT_SIZE = 11
 TEXT_OFFSET = 2
 TEXT_SPACING = 3
