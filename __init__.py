@@ -4,6 +4,7 @@ from functools import lru_cache
 from time import monotonic
 import blf
 import bpy
+from bpy.app.handlers import persistent
 import gpu
 from bpy.props import BoolProperty, FloatProperty, FloatVectorProperty, IntProperty
 from gpu_extras.batch import batch_for_shader
@@ -17,6 +18,9 @@ TEXT_SPACING = 3
 BORDER_TEXT_GAP = 4
 RED = (1.0, 0.025, 0.025)
 GREEN = (0.1, 1.0, 0.1)
+TEAL = (0.0, 0.75, 0.85)
+SAVE_MESSAGE = 'UNSAVED CHANGES - SAVE YOUR WORK'
+_last_save = monotonic()
 YELLOW = (1.0, 0.85, 0.02)
 REGION_TYPES = ('WINDOW', 'UI', 'TOOLS', 'HEADER', 'TOOL_HEADER',
                 'ASSET_SHELF', 'ASSET_SHELF_HEADER')
@@ -43,6 +47,12 @@ class VIEWPORTWARNING_Preferences(bpy.types.AddonPreferences):
 
     outline_width: IntProperty(name='Outline Thickness', description='Warning outline thickness in pixels', default=2, min=1, max=6, update=lambda self, context: _redraw_all())
 
+    show_save_reminder: BoolProperty(name='Enable Save Reminder', default=False, update=lambda self, context: _sync_flash_timer())
+    save_reminder_minutes: IntProperty(name='Remind After (Minutes)', default=15, min=1, max=240, update=lambda self, context: _sync_flash_timer())
+    save_flash_interval: FloatProperty(name='Flash Interval (Seconds)', default=0.75, min=0.25, max=5.0, update=lambda self, context: _sync_flash_timer())
+    save_border_color: FloatVectorProperty(name='Border Color', subtype='COLOR_GAMMA', size=3, min=0.0, max=1.0, default=TEAL)
+    save_text_color: FloatVectorProperty(name='Text Color', subtype='COLOR_GAMMA', size=3, min=0.0, max=1.0, default=TEAL)
+
     def draw(self, context):
         layout = self.layout
         layout.use_property_split = True
@@ -53,10 +63,14 @@ class VIEWPORTWARNING_Preferences(bpy.types.AddonPreferences):
         row = layout.row()
         row.enabled = self.flash_outline
         row.prop(self, 'flash_interval')
-        for title, prefix in (('Auto Merge', 'automerge'), ('Soft Selection (Proportional Editing)', 'soft_selection'), ('Correct Face Attributes', 'correct_face')):
+        for title, prefix in (('Auto Merge', 'automerge'), ('Soft Selection (Proportional Editing)', 'soft_selection'), ('Correct Face Attributes', 'correct_face'), ('Unsaved Changes Reminder', 'save')):
             box = layout.box()
             box.label(text=title)
-            if prefix == 'correct_face':
+            if prefix == 'save':
+                box.prop(self, 'show_save_reminder')
+                box.prop(self, 'save_reminder_minutes')
+                box.prop(self, 'save_flash_interval')
+            elif prefix == 'correct_face':
                 box.prop(self, 'show_correct_face_attributes')
             elif prefix == 'soft_selection':
                 box.prop(self, 'show_uv_soft_selection')
@@ -102,7 +116,21 @@ def _get_warnings(context, prefs):
         warnings.append((_rgba(prefs.correct_face_border_color if prefs else YELLOW),
                          _rgba(prefs.correct_face_text_color if prefs else YELLOW),
                          'CORRECT FACE ATTRIBUTES IS ENABLED'))
+    if _save_due(prefs):
+        warnings.append((_rgba(prefs.save_border_color), _rgba(prefs.save_text_color), SAVE_MESSAGE))
     return warnings
+
+
+def _save_due(prefs):
+    return bool(prefs and prefs.show_save_reminder and bpy.data.is_dirty
+                and monotonic() - _last_save >= prefs.save_reminder_minutes * 60)
+
+
+@persistent
+def _reset_save_clock(*args):
+    global _last_save
+    _last_save = monotonic()
+    _redraw_all()
 
 
 def _get_shader():
@@ -142,6 +170,8 @@ def _border_batch(aw, ah, rx, ry, rw, rh, inset, thickness=BORDER_WIDTH):
 def _draw_borders(area, region, warnings, thickness=BORDER_WIDTH):
     batches = []
     for i, (border, _text, _message) in enumerate(warnings):
+        if border is None:
+            continue
         batch = _border_batch(area.width, area.height,
                               region.x - area.x, region.y - area.y,
                               region.width, region.height,
@@ -239,8 +269,13 @@ def _draw_warning():
     if not warnings:
         return
     thickness = prefs.outline_width if prefs else BORDER_WIDTH
-    if prefs is None or not prefs.flash_outline or int(monotonic() / prefs.flash_interval) % 2 == 0:
-        _draw_borders(area, region, warnings, thickness)
+    now = monotonic()
+    borders = []
+    for border, color, message in warnings:
+        interval = (prefs.save_flash_interval if prefs and message == SAVE_MESSAGE
+                    else prefs.flash_interval if prefs and prefs.flash_outline else None)
+        borders.append((border if interval is None or int(now / interval) % 2 == 0 else None, color, message))
+    _draw_borders(area, region, borders, thickness)
     if region.type == 'WINDOW' and (prefs is None or prefs.show_text):
         _draw_text(area, region, warnings, thickness)
 
@@ -257,11 +292,16 @@ def _redraw_all():
 
 def _flash_tick():
     prefs = _get_preferences(bpy.context)
-    if not _registered or prefs is None or not prefs.flash_outline:
+    if not _registered or prefs is None or not (prefs.flash_outline or prefs.show_save_reminder):
         return None
     _redraw_all()
-    interval = prefs.flash_interval
-    return max(0.01, interval - monotonic() % interval)
+    now = monotonic()
+    intervals = []
+    if prefs.flash_outline:
+        intervals.append(prefs.flash_interval)
+    if _save_due(prefs):
+        intervals.append(prefs.save_flash_interval)
+    return min([1.0] + [max(0.01, i - now % i) for i in intervals])
 
 
 def _sync_flash_timer():
@@ -270,7 +310,7 @@ def _sync_flash_timer():
     prefs = _get_preferences(bpy.context)
     if bpy.app.timers.is_registered(_flash_tick):
         bpy.app.timers.unregister(_flash_tick)
-    if _registered and prefs is not None and prefs.flash_outline:
+    if _registered and prefs is not None and (prefs.flash_outline or prefs.show_save_reminder):
         bpy.app.timers.register(_flash_tick, first_interval=0.01, persistent=True)
     _redraw_all()
 
@@ -290,6 +330,10 @@ def register():
     if bpy.app.background:
         return
     try:
+        _reset_save_clock()
+        for handlers in (bpy.app.handlers.save_post, bpy.app.handlers.load_post):
+            if _reset_save_clock not in handlers:
+                handlers.append(_reset_save_clock)
         for kind in REGION_TYPES:
             try:
                 handle = bpy.types.SpaceView3D.draw_handler_add(_draw_warning, (), kind, 'POST_PIXEL')
@@ -315,6 +359,9 @@ def register():
 
 def unregister():
     global _registered
+    for handlers in (bpy.app.handlers.save_post, bpy.app.handlers.load_post):
+        if _reset_save_clock in handlers:
+            handlers.remove(_reset_save_clock)
     if bpy.app.timers.is_registered(_flash_tick):
         bpy.app.timers.unregister(_flash_tick)
     for space_type, handle, kind in reversed(_handles):
