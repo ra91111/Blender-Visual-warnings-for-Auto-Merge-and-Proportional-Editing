@@ -5,7 +5,7 @@ from time import monotonic
 import blf
 import bpy
 import gpu
-from bpy.props import BoolProperty, FloatProperty, FloatVectorProperty
+from bpy.props import BoolProperty, FloatProperty, FloatVectorProperty, IntProperty
 from gpu_extras.batch import batch_for_shader
 
 BORDER_WIDTH = 2
@@ -41,11 +41,14 @@ class VIEWPORTWARNING_Preferences(bpy.types.AddonPreferences):
     flash_outline: BoolProperty(name='Flash Warning Outline', default=False, update=lambda self, context: _sync_flash_timer())
     flash_interval: FloatProperty(name='Flash Interval (Seconds)', default=0.75, min=0.25, max=5.0, update=lambda self, context: _sync_flash_timer())
 
+    outline_width: IntProperty(name='Outline Thickness', description='Warning outline thickness in pixels', default=2, min=1, max=6, update=lambda self, context: _redraw_all())
+
     def draw(self, context):
         layout = self.layout
         layout.use_property_split = True
         layout.use_property_decorate = False
         layout.prop(self, 'show_text')
+        layout.prop(self, 'outline_width')
         layout.prop(self, 'flash_outline')
         row = layout.row()
         row.enabled = self.flash_outline
@@ -110,11 +113,11 @@ def _get_shader():
 
 
 @lru_cache(maxsize=128)
-def _border_batch(aw, ah, rx, ry, rw, rh, inset):
+def _border_batch(aw, ah, rx, ry, rw, rh, inset, thickness=BORDER_WIDTH):
     """Clip a single editor-wide ring to the current region."""
     left, right = inset, aw - inset
     bottom, top = inset, ah - inset
-    t = BORDER_WIDTH
+    t = thickness
     if right - left <= 2 * t or top - bottom <= 2 * t:
         return None
     vertices = []
@@ -136,13 +139,13 @@ def _border_batch(aw, ah, rx, ry, rw, rh, inset):
     return batch_for_shader(_get_shader(), 'TRIS', {'pos': vertices})
 
 
-def _draw_borders(area, region, warnings):
+def _draw_borders(area, region, warnings, thickness=BORDER_WIDTH):
     batches = []
     for i, (border, _text, _message) in enumerate(warnings):
         batch = _border_batch(area.width, area.height,
                               region.x - area.x, region.y - area.y,
                               region.width, region.height,
-                              BORDER_INSET + i * BORDER_SPACING)
+                              BORDER_INSET + i * (thickness + 1), thickness)
         if batch is not None:
             batches.append((batch, border))
     if not batches:
@@ -162,9 +165,9 @@ def _draw_borders(area, region, warnings):
         gpu.state.blend_set(blend)
 
 
-def _safe_top(area, region, warning_count):
-    depth = (BORDER_INSET + max(0, warning_count - 1) * BORDER_SPACING
-             + BORDER_WIDTH + BORDER_TEXT_GAP)
+def _safe_top(area, region, warning_count, thickness=BORDER_WIDTH):
+    depth = (BORDER_INSET + max(0, warning_count - 1) * (thickness + 1)
+             + thickness + BORDER_TEXT_GAP)
     safe = min(region.y + region.height, area.y + area.height - depth)
     space = area.spaces.active
     for item in area.regions:
@@ -198,8 +201,8 @@ def _text_bounds(area, region, top, bottom):
     return left, right
 
 
-def _draw_text(area, region, warnings):
-    y = _safe_top(area, region, len(warnings))
+def _draw_text(area, region, warnings, thickness=BORDER_WIDTH):
+    y = _safe_top(area, region, len(warnings), thickness)
     center = area.x + area.width / 2 - region.x
     font = 0
     blf.size(font, FONT_SIZE)
@@ -235,10 +238,11 @@ def _draw_warning():
     warnings = _get_warnings(context, prefs)
     if not warnings:
         return
+    thickness = prefs.outline_width if prefs else BORDER_WIDTH
     if prefs is None or not prefs.flash_outline or int(monotonic() / prefs.flash_interval) % 2 == 0:
-        _draw_borders(area, region, warnings)
+        _draw_borders(area, region, warnings, thickness)
     if region.type == 'WINDOW' and (prefs is None or prefs.show_text):
-        _draw_text(area, region, warnings)
+        _draw_text(area, region, warnings, thickness)
 
 
 def _redraw_all():
