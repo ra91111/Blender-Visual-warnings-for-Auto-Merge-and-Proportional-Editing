@@ -1,8 +1,8 @@
 schema_version = "1.0.0"
 id = "viewport_editing_warning_outline"
-version = "1.0.1"
+version = "1.0.15"
 name = "Viewport Editing Warning Outline"
-tagline = "Visual warnings for Auto Merge and Proportional Editing"
+tagline = "Visual warnings for modeling settings and unsaved changes"
 maintainer = "Peter Gatchev"
 type = "add-on"
 tags = ["3D View"]

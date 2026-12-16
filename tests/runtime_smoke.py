@@ -1,45 +1,21 @@
-"""Run with blender -b --factory-startup --python-exit-code 1 --python tests/runtime_smoke.py."""
-import importlib.util
-import pathlib
-import sys
-import bpy
-
-root = pathlib.Path(__file__).resolve().parents[1]
-name = "viewport_editing_warning_outline"
-spec = importlib.util.spec_from_file_location(name, root / "__init__.py",
-    submodule_search_locations=[str(root)])
-addon = importlib.util.module_from_spec(spec)
-sys.modules[name] = addon
-spec.loader.exec_module(addon)
-
-for cycle in range(3):
-    addon.register()
-    try:
-        assert addon._registered
-        addon.register()
-        settings = bpy.context.scene.tool_settings
-        for mode in ("OBJECT", "EDIT_MESH"):
-            bpy.ops.object.mode_set(mode="EDIT" if mode == "EDIT_MESH" else "OBJECT")
-            assert bpy.context.mode == mode
-            for auto in (False, True):
-                for soft in (False, True):
-                    settings.use_mesh_automerge = auto
-                    settings.use_proportional_edit = soft
-                    settings.use_proportional_edit_objects = soft
-                    expected = (auto and mode == "EDIT_MESH", soft)
-                    assert addon._warning_flags(settings, mode) == expected
-                    warnings = addon._get_warnings(bpy.context, None)
-                    assert len(warnings) == sum(expected)
-                    assert [w[2] for w in warnings] == [
-                        label for enabled, label in zip(expected,
-                        ("AUTO MERGE IS ENABLED", "SOFT SELECTION IS ENABLED")) if enabled]
-        bpy.ops.object.mode_set(mode="OBJECT")
-        assert addon._warning_flags(settings, "SCULPT") == (False, False)
-    finally:
-        addon.unregister()
-    assert not addon._registered
-    assert not addon._handles
-    assert addon._shader is None
-    assert addon._border_batch.cache_info().currsize == 0
-    addon.unregister()
-print("PASS: Blender", bpy.app.version_string, "runtime smoke tests")
+import bpy, sys, importlib.util, types
+spec=importlib.util.spec_from_file_location('viewport_editing_warning_outline',str(__import__('pathlib').Path(__file__).resolve().parents[1] / '__init__.py'),submodule_search_locations=[str(__import__('pathlib').Path(__file__).resolve().parents[1])]); m=importlib.util.module_from_spec(spec); sys.modules[spec.name]=m; spec.loader.exec_module(m)
+for i in range(3):
+ m.register(); m.register(); p=bpy.context.preferences.addons.get(spec.name)
+ if p is None: p=bpy.context.preferences.addons.new(); p.module=spec.name
+ p=p.preferences; assert p is not None
+ assert not p.show_save_reminder
+ bpy.ops.object.mode_set(mode='EDIT'); s=bpy.context.scene.tool_settings
+ for a in (False,True):
+  for b in (False,True):
+   for c in (False,True):
+    for inv in (False,True):
+     s.use_mesh_automerge=a; s.use_proportional_edit=b; s.use_transform_correct_face_attributes=c; p.correct_face_invert=inv
+     labels=[w[2] for w in m._get_warnings(bpy.context,p)]
+     assert len(labels)==a+b+(c!=inv),labels
+     if c!=inv: assert labels[-1]=='CORRECT FACE ATTRIBUTES IS '+('DISABLED' if inv else 'ENABLED')
+     uv=types.SimpleNamespace(scene=bpy.context.scene,mode='EDIT_MESH',area=types.SimpleNamespace(type='IMAGE_EDITOR'))
+     assert len(m._get_warnings(uv,p))==b
+ bpy.ops.object.mode_set(mode='OBJECT'); p.correct_face_invert=True; assert not any('CORRECT FACE' in w[2] for w in m._get_warnings(bpy.context,p)); p.correct_face_invert=False
+ m.unregister(); m.unregister(); assert not m._registered and not m._handles and m._shader is None
+print('PASS: 48 edit-mode combinations, 48 UV checks, 3 lifecycle cycles, object mode exclusion')

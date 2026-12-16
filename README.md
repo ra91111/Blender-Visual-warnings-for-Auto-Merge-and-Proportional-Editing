@@ -1,34 +1,22 @@
 # Viewport Editing Warning Outline
 
-Version 1.0.1 | Blender 4.5.0 and newer
+Version 1.0.15 | Blender 4.5.0 and newer
 
-Displays red Auto Merge and green Proportional Editing outlines, with optional warning labels and independent customizable colors. Uses native viewport drawing and reads current tool settings on redraw. Preferences are stored by Blender. No network access or external dependencies.
+Visual warnings for Auto Merge, Proportional Editing, Correct Face Attributes and unsaved changes. Supports the 3D Viewport and UV Editor where applicable.
 
 ## Installation
-Install the ZIP from Edit > Preferences > Get Extensions > Install from Disk. Configure colors and labels in Add-ons preferences.
+Download the installation ZIP and use Edit > Preferences > Get Extensions > Install from Disk. Configure the warnings in add-on preferences.
 
-## Version 1.0.1
-- Removed background settings polling and file-load callback.
-- Removed the Modeling classification tag.
-- Retained viewport drawing and preference properties.
-- Warning updates follow native viewport redraws.
+## Features
+- Independent warning colors, visibility, text and outline controls.
+- Adjustable text size, position, background, outline thickness, spacing and opacity.
+- Optional smooth fading with master and per-warning intervals.
+- Optional unsaved changes reminder, disabled by default.
+- Correct Face Attributes inversion and settings-change redraw notifications.
+- Auto Merge outline takes priority over green and yellow; unsaved changes retains highest priority.
 
-
-## Prepared update: 1.0.11
-
-The 1.0.11 installation package includes the following changes. Source synchronization and release publication are pending.
-
-- Correct Face Attributes warning with optional inversion and disabled-state label.
-- UV Editor proportional editing warnings.
-- Independent warning visibility, text, outline, fade and colors.
-- Adjustable text size, background opacity and nine positions.
-- Full and corner-only borders, adjustable opacity and spacing.
-- Default 3 px outline, zero edge offset and zero gap; overlapping warnings blend colors.
-- Unsaved changes reminder (off by default), with outline rendering priority.
-- Centered labels relative to the full editor width.
-- Reduced forced redraws and cached text measurements and border geometry.
-
-Runtime validation of 1.0.11 is pending.
+## Testing
+GitHub Actions runs background smoke tests for Blender 4.5.18 and 5.3.1. Runtime results for this package are not yet verified.
 
 ## License
-GPL-3.0-or-later. See LICENSE.txt.
+GPL-3.0-or-later.
