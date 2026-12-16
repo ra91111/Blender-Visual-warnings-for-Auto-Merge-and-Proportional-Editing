@@ -1,6 +1,6 @@
 # Viewport Editing Warning Outline
 
-Version 1.0.15 | Blender 4.5.0 and newer
+Version 1.0.16 | Blender 4.5.0 and newer
 
 Visual warnings for Auto Merge, Proportional Editing, Correct Face Attributes and unsaved changes. Supports the 3D Viewport and UV Editor where applicable.
 

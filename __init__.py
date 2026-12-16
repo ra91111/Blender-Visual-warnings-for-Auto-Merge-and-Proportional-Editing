@@ -237,7 +237,12 @@ def _draw_borders(area, region, warnings, thickness=BORDER_WIDTH, prefs=None):
     batches = []
     spacing = prefs.outline_gap if prefs else 0
     warnings = sorted(warnings, key=lambda item: 2 if item[2] == SAVE_MESSAGE else 1 if item[2] == "AUTO MERGE IS ENABLED" else 0)
-    if spacing == 0:
+    # The save reminder owns the outer ring, even during its fade.
+    save = [item for item in warnings if item[2] == SAVE_MESSAGE and item[0] is not None]
+    if save:
+        others = [item for item in warnings if item[2] != SAVE_MESSAGE]
+        warnings = save + others if spacing else save
+    elif spacing == 0:
         modeling = [item for item in warnings if item[2] not in (SAVE_MESSAGE, "AUTO MERGE IS ENABLED") and item[0] is not None and item[0][3] > 0.001]
         auto = [item for item in warnings if item[2] == "AUTO MERGE IS ENABLED"]
         save = [item for item in warnings if item[2] == SAVE_MESSAGE]
@@ -411,7 +416,9 @@ def _draw_warning():
         if not prefs or (prefs.show_text and getattr(prefs,prefix+'_text')):
             labels.append((border,color,message))
     if borders: _draw_borders(area,region,borders,thickness,prefs)
-    if labels and region.type=='WINDOW': _draw_text(area,region,labels,thickness,prefs.text_size if prefs else FONT_SIZE,prefs,len(borders))
+    labels.sort(key=lambda item: item[2] != SAVE_MESSAGE)
+    border_count = 1 if any(item[2] == SAVE_MESSAGE for item in borders) and not (prefs and prefs.outline_gap) else len(borders)
+    if labels and region.type=='WINDOW': _draw_text(area,region,labels,thickness,prefs.text_size if prefs else FONT_SIZE,prefs,border_count)
 
 
 def _redraw_all():

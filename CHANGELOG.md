@@ -1,3 +1,8 @@
+## 1.0.16
+
+- Unsaved changes reminder takes exclusive priority over overlapping outlines.
+- With positive spacing, the reminder occupies the outermost border.
+
 # Changelog
 
 ## 1.0.15
