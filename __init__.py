@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Draw configurable warnings for active modeling tool settings."""
 from functools import lru_cache
+from time import monotonic
 import blf
 import bpy
 import gpu
-from bpy.props import BoolProperty, FloatVectorProperty
+from bpy.props import BoolProperty, FloatProperty, FloatVectorProperty
 from gpu_extras.batch import batch_for_shader
 
 BORDER_WIDTH = 2
@@ -37,11 +38,18 @@ class VIEWPORTWARNING_Preferences(bpy.types.AddonPreferences):
     correct_face_border_color: FloatVectorProperty(name='Border Color', subtype='COLOR_GAMMA', size=3, min=0.0, max=1.0, default=YELLOW)
     correct_face_text_color: FloatVectorProperty(name='Text Color', subtype='COLOR_GAMMA', size=3, min=0.0, max=1.0, default=YELLOW)
 
+    flash_outline: BoolProperty(name='Flash Warning Outline', default=False, update=lambda self, context: _sync_flash_timer())
+    flash_interval: FloatProperty(name='Flash Interval (Seconds)', default=0.75, min=0.25, max=5.0, update=lambda self, context: _sync_flash_timer())
+
     def draw(self, context):
         layout = self.layout
         layout.use_property_split = True
         layout.use_property_decorate = False
         layout.prop(self, 'show_text')
+        layout.prop(self, 'flash_outline')
+        row = layout.row()
+        row.enabled = self.flash_outline
+        row.prop(self, 'flash_interval')
         for title, prefix in (('Auto Merge', 'automerge'), ('Soft Selection (Proportional Editing)', 'soft_selection'), ('Correct Face Attributes', 'correct_face')):
             box = layout.box()
             box.label(text=title)
@@ -227,7 +235,8 @@ def _draw_warning():
     warnings = _get_warnings(context, prefs)
     if not warnings:
         return
-    _draw_borders(area, region, warnings)
+    if prefs is None or not prefs.flash_outline or int(monotonic() / prefs.flash_interval) % 2 == 0:
+        _draw_borders(area, region, warnings)
     if region.type == 'WINDOW' and (prefs is None or prefs.show_text):
         _draw_text(area, region, warnings)
 
@@ -240,6 +249,26 @@ def _redraw_all():
                 for area in window.screen.areas:
                     if area.type in {'VIEW_3D', 'IMAGE_EDITOR'}:
                         area.tag_redraw()
+
+
+def _flash_tick():
+    prefs = _get_preferences(bpy.context)
+    if not _registered or prefs is None or not prefs.flash_outline:
+        return None
+    _redraw_all()
+    interval = prefs.flash_interval
+    return max(0.01, interval - monotonic() % interval)
+
+
+def _sync_flash_timer():
+    if bpy.app.background:
+        return
+    prefs = _get_preferences(bpy.context)
+    if bpy.app.timers.is_registered(_flash_tick):
+        bpy.app.timers.unregister(_flash_tick)
+    if _registered and prefs is not None and prefs.flash_outline:
+        bpy.app.timers.register(_flash_tick, first_interval=0.01, persistent=True)
+    _redraw_all()
 
 
 def _clear_resources():
@@ -274,7 +303,7 @@ def register():
                     raise
                 continue
             _handles.append((bpy.types.SpaceImageEditor, handle, kind))
-        _redraw_all()
+        _sync_flash_timer()
     except Exception:
         unregister()
         raise
@@ -282,6 +311,8 @@ def register():
 
 def unregister():
     global _registered
+    if bpy.app.timers.is_registered(_flash_tick):
+        bpy.app.timers.unregister(_flash_tick)
     for space_type, handle, kind in reversed(_handles):
         try:
             space_type.draw_handler_remove(handle, kind)
