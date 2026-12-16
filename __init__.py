@@ -16,6 +16,7 @@ TEXT_SPACING = 3
 BORDER_TEXT_GAP = 4
 RED = (1.0, 0.025, 0.025)
 GREEN = (0.1, 1.0, 0.1)
+YELLOW = (1.0, 0.85, 0.02)
 REGION_TYPES = ('WINDOW', 'UI', 'TOOLS', 'HEADER', 'TOOL_HEADER',
                 'ASSET_SHELF', 'ASSET_SHELF_HEADER')
 _handles = []
@@ -31,14 +32,23 @@ class VIEWPORTWARNING_Preferences(bpy.types.AddonPreferences):
     soft_selection_border_color: FloatVectorProperty(name='Border Color', subtype='COLOR_GAMMA', size=3, min=0.0, max=1.0, default=GREEN, description='Proportional Editing border color')
     soft_selection_text_color: FloatVectorProperty(name='Text Color', subtype='COLOR_GAMMA', size=3, min=0.0, max=1.0, default=GREEN, description='Proportional Editing label color')
 
+    show_correct_face_attributes: BoolProperty(name='Enable Warning', default=True)
+    show_uv_soft_selection: BoolProperty(name='Show in UV Editor', default=True)
+    correct_face_border_color: FloatVectorProperty(name='Border Color', subtype='COLOR_GAMMA', size=3, min=0.0, max=1.0, default=YELLOW)
+    correct_face_text_color: FloatVectorProperty(name='Text Color', subtype='COLOR_GAMMA', size=3, min=0.0, max=1.0, default=YELLOW)
+
     def draw(self, context):
         layout = self.layout
         layout.use_property_split = True
         layout.use_property_decorate = False
         layout.prop(self, 'show_text')
-        for title, prefix in (('Auto Merge', 'automerge'), ('Soft Selection (Proportional Editing)', 'soft_selection')):
+        for title, prefix in (('Auto Merge', 'automerge'), ('Soft Selection (Proportional Editing)', 'soft_selection'), ('Correct Face Attributes', 'correct_face')):
             box = layout.box()
             box.label(text=title)
+            if prefix == 'correct_face':
+                box.prop(self, 'show_correct_face_attributes')
+            elif prefix == 'soft_selection':
+                box.prop(self, 'show_uv_soft_selection')
             box.prop(self, prefix + '_border_color')
             row = box.row()
             row.enabled = self.show_text
@@ -64,6 +74,11 @@ def _rgba(color):
 def _get_warnings(context, prefs):
     auto, soft = _warning_flags(context.scene.tool_settings, context.mode)
     warnings = []
+    uv = getattr(context, 'area', None) is not None and context.area.type == 'IMAGE_EDITOR'
+    if uv:
+        settings = context.scene.tool_settings
+        auto = False
+        soft = context.mode == 'EDIT_MESH' and settings.use_proportional_edit and (prefs is None or prefs.show_uv_soft_selection)
     if auto:
         warnings.append((_rgba(prefs.automerge_border_color if prefs else RED),
                          _rgba(prefs.automerge_text_color if prefs else RED),
@@ -72,6 +87,10 @@ def _get_warnings(context, prefs):
         warnings.append((_rgba(prefs.soft_selection_border_color if prefs else GREEN),
                          _rgba(prefs.soft_selection_text_color if prefs else GREEN),
                          'SOFT SELECTION IS ENABLED'))
+    if not uv and context.mode == 'EDIT_MESH' and getattr(context.scene.tool_settings, 'use_transform_correct_face_attributes', False) and (prefs is None or prefs.show_correct_face_attributes):
+        warnings.append((_rgba(prefs.correct_face_border_color if prefs else YELLOW),
+                         _rgba(prefs.correct_face_text_color if prefs else YELLOW),
+                         'CORRECT FACE ATTRIBUTES IS ENABLED'))
     return warnings
 
 
@@ -143,9 +162,9 @@ def _safe_top(area, region, warning_count):
     for item in area.regions:
         if item.height <= 1 or item.alignment != 'TOP':
             continue
-        if item.type == 'HEADER' and space.show_region_header:
+        if item.type == 'HEADER' and getattr(space, 'show_region_header', True):
             safe = min(safe, item.y)
-        elif item.type == 'TOOL_HEADER' and space.show_region_tool_header:
+        elif item.type == 'TOOL_HEADER' and getattr(space, 'show_region_tool_header', True):
             safe = min(safe, item.y)
     return safe - region.y - TEXT_OFFSET
 
@@ -156,9 +175,9 @@ def _text_bounds(area, region, top, bottom):
     for item in area.regions:
         if item.width <= 1 or item.height <= 1:
             continue
-        if item.type == 'UI' and space.show_region_ui:
+        if item.type == 'UI' and getattr(space, 'show_region_ui', True):
             side = item.alignment
-        elif item.type == 'TOOLS' and space.show_region_toolbar:
+        elif item.type == 'TOOLS' and getattr(space, 'show_region_toolbar', True):
             side = item.alignment
         else:
             continue
@@ -199,8 +218,10 @@ def _draw_text(area, region, warnings):
 def _draw_warning():
     context = bpy.context
     area, region = context.area, context.region
-    if (area is None or area.type != 'VIEW_3D' or region is None
+    if (area is None or area.type not in {'VIEW_3D', 'IMAGE_EDITOR'} or region is None
             or context.scene is None or region.width <= 1 or region.height <= 1):
+        return
+    if area.type == 'IMAGE_EDITOR' and area.ui_type != 'UV':
         return
     prefs = _get_preferences(context)
     warnings = _get_warnings(context, prefs)
@@ -217,7 +238,7 @@ def _redraw_all():
         for window in wm.windows:
             if window.screen:
                 for area in window.screen.areas:
-                    if area.type == 'VIEW_3D':
+                    if area.type in {'VIEW_3D', 'IMAGE_EDITOR'}:
                         area.tag_redraw()
 
 
@@ -244,7 +265,15 @@ def register():
                     raise
                 print(f'[Viewport Editing Warning Outline] {kind}: {error}')
                 continue
-            _handles.append((handle, kind))
+            _handles.append((bpy.types.SpaceView3D, handle, kind))
+        for kind in ('WINDOW', 'UI', 'TOOLS', 'HEADER', 'TOOL_HEADER'):
+            try:
+                handle = bpy.types.SpaceImageEditor.draw_handler_add(_draw_warning, (), kind, 'POST_PIXEL')
+            except (TypeError, ValueError, RuntimeError):
+                if kind == 'WINDOW':
+                    raise
+                continue
+            _handles.append((bpy.types.SpaceImageEditor, handle, kind))
         _redraw_all()
     except Exception:
         unregister()
@@ -253,9 +282,9 @@ def register():
 
 def unregister():
     global _registered
-    for handle, kind in reversed(_handles):
+    for space_type, handle, kind in reversed(_handles):
         try:
-            bpy.types.SpaceView3D.draw_handler_remove(handle, kind)
+            space_type.draw_handler_remove(handle, kind)
         except (ValueError, RuntimeError, ReferenceError) as error:
             print(f'[Viewport Editing Warning Outline] Cleanup {kind}: {error}')
     _handles.clear()
