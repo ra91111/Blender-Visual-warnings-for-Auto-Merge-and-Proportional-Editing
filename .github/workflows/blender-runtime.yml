@@ -1,0 +1,33 @@
+name: Blender runtime
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: "4.5.18"
+            series: "4.5"
+          - version: "5.3.1"
+            series: "5.3"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download Blender
+        env:
+          VERSION: ${{ matrix.version }}
+          SERIES: ${{ matrix.series }}
+        run: |
+          archive="blender-$VERSION-linux-x64.tar.xz"
+          curl --fail --location --retry 3 "https://download.blender.org/release/Blender$SERIES/$archive" -o "$archive"
+          mkdir -p "$RUNNER_TEMP/blender"
+          tar -xJf "$archive" -C "$RUNNER_TEMP/blender" --strip-components=1
+      - name: Runtime regression tests
+        run: |
+          "$RUNNER_TEMP/blender/blender" --background --factory-startup --python-exit-code 1 --python tests/runtime_smoke.py
