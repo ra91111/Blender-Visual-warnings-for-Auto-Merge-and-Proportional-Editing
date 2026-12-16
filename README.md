@@ -13,5 +13,22 @@ Install the ZIP from Edit > Preferences > Get Extensions > Install from Disk. Co
 - Retained viewport drawing and preference properties.
 - Warning updates follow native viewport redraws.
 
+
+## Prepared update: 1.0.11
+
+The 1.0.11 installation package includes the following changes. Source synchronization and release publication are pending.
+
+- Correct Face Attributes warning with optional inversion and disabled-state label.
+- UV Editor proportional editing warnings.
+- Independent warning visibility, text, outline, fade and colors.
+- Adjustable text size, background opacity and nine positions.
+- Full and corner-only borders, adjustable opacity and spacing.
+- Default 3 px outline, zero edge offset and zero gap; overlapping warnings blend colors.
+- Unsaved changes reminder (off by default), with outline rendering priority.
+- Centered labels relative to the full editor width.
+- Reduced forced redraws and cached text measurements and border geometry.
+
+Runtime validation of 1.0.11 is pending.
+
 ## License
 GPL-3.0-or-later. See LICENSE.txt.
