@@ -1,9 +1,10 @@
+# Changelog
+
 ## 1.0.16
 
 - Unsaved changes reminder takes exclusive priority over overlapping outlines.
 - With positive spacing, the reminder occupies the outermost border.
-
-# Changelog
+- The reminder label appears first when several warnings are visible.
 
 ## 1.0.15
 - Prioritize Auto Merge outline over Proportional Editing and Correct Face Attributes.
