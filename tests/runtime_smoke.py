@@ -1,4 +1,5 @@
 import bpy, sys, importlib.util, types
+if not bpy.app.background: raise RuntimeError('Run in a disposable background session')
 spec=importlib.util.spec_from_file_location('viewport_editing_warning_outline',str(__import__('pathlib').Path(__file__).resolve().parents[1] / '__init__.py'),submodule_search_locations=[str(__import__('pathlib').Path(__file__).resolve().parents[1])]); m=importlib.util.module_from_spec(spec); sys.modules[spec.name]=m; spec.loader.exec_module(m)
 for i in range(3):
  m.register(); m.register(); p=bpy.context.preferences.addons.get(spec.name)
@@ -57,3 +58,65 @@ def check_outline_priority():
 
 check_outline_priority()
 print('PASS: Auto Merge priority, save reminder fade and separated borders')
+
+def check_maintenance():
+    import tempfile
+    from pathlib import Path
+    import blf
+
+    m.register()
+    prefs = bpy.context.preferences.addons[spec.name].preferences
+    ns = types.SimpleNamespace
+    sidebar = ns(x=250, y=0, width=250, height=500, alignment='RIGHT', type='UI')
+    area = ns(x=0, y=0, width=500, height=500, regions=[sidebar],
+              spaces=ns(active=ns(show_region_ui=True)))
+    region = ns(x=0, y=0, width=500, height=500)
+    message = 'CORRECT FACE ATTRIBUTES IS DISABLED'
+    with patch.object(blf, 'draw') as draw, patch.object(blf, 'position') as pos:
+        for width in (500, 120):
+            region.width = area.width = width
+            for vertical in ('TOP', 'CENTER', 'BOTTOM'):
+                for horizontal in ('LEFT', 'CENTER', 'RIGHT'):
+                    prefs.text_vertical = vertical
+                    prefs.text_horizontal = horizontal
+                    draw.reset_mock()
+                    m._draw_text(area, region, [(None, (1, 1, 1, 1), message)], prefs=prefs)
+                    draw.assert_called_once()
+                    label = draw.call_args.args[1]
+                    x = pos.call_args.args[1]
+                    assert label.endswith(('OFF', 'DISABLED'))
+                    assert 0 <= x and x + blf.dimensions(0, label)[0] <= min(width, 250)
+
+    prefs.flash_outline = True
+    auto = 'AUTO MERGE IS ENABLED'
+    assert m._interval(prefs, auto) == prefs.flash_interval
+    prefs.automerge_follow_flash = False
+    assert m._interval(prefs, auto) is None
+    prefs.automerge_fade = True
+    prefs.automerge_custom_interval = True
+    prefs.automerge_flash_interval = 2
+    assert m._interval(prefs, auto) == 2
+
+    prefs.show_save_reminder = True
+    prefs.save_fade = False
+    with patch.object(m, '_save_due', return_value=True):
+        assert m._flash_tick() == 1.0
+        prefs.save_fade = True
+        assert m._flash_tick() == 1 / 30
+    with tempfile.TemporaryDirectory() as folder:
+        bpy.app.handlers.save_post.append(m._saved)
+        try:
+            path = Path(folder)
+            m._last_save = 0
+            bpy.ops.wm.save_as_mainfile(filepath=str(path / 'main.blend'))
+            assert m._last_save > 0
+            before = m._last_save
+            bpy.ops.wm.save_as_mainfile(filepath=str(path / 'copy.blend'), copy=True)
+            assert m._last_save == before
+        finally:
+            bpy.app.handlers.save_post.remove(m._saved)
+    m.unregister()
+
+
+check_maintenance()
+print('PASS: layout, independent fading, reminder redraws and Save As Copy')

@@ -1,15 +1,15 @@
 # Viewport Editing Warning Outline
 
-Version 1.0.16 | Blender 4.5.0 and newer
+Version 1.0.17 | Blender 4.5.0 and newer
 
 Visual warnings for Auto Merge, Proportional Editing, Correct Face Attributes and unsaved changes. Supports the 3D Viewport and UV Editor where applicable.
 
 ## Installation
-1. Download [viewport_editing_warning_outline-1.0.16.zip](https://github.com/ra91111/Blender-Visual-warnings-for-Auto-Merge-and-Proportional-Editing/raw/main/viewport_editing_warning_outline-1.0.16.zip) and leave it zipped.
+1. Download [viewport_editing_warning_outline-1.0.17.zip](https://github.com/ra91111/Blender-Visual-warnings-for-Auto-Merge-and-Proportional-Editing/raw/main/viewport_editing_warning_outline-1.0.17.zip) and leave it zipped.
 2. In Blender, open **Edit → Preferences → Get Extensions**, open the menu at the top right and choose **Install from Disk**.
 3. Select the ZIP, then configure the warnings under **Preferences → Add-ons → Viewport Editing Warning Outline**.
 
-## Outline priority in 1.0.16
+## Outline priority in 1.0.17
 
 The default 3 px outlines share the same edge with zero offset. Auto Merge draws over Proportional Editing and Correct Face Attributes. When the teal unsaved changes reminder is active, it has the edge to itself throughout its fade. The reminder is off by default and does not save the file.
 
@@ -28,3 +28,11 @@ Set **Outline Gap** above zero to see separate borders. The reminder stays on th
 
 ## License
 GPL-3.0-or-later.
+
+## Tips for 1.0.17
+
+Disable **Follow Master Flash** on a modeling warning to control it independently with **Fade Outline**. Leave both off for a steady border. **Use Custom Interval** controls timing separately.
+
+Centered labels shift only when space is constrained. Narrow editors use shorter messages such as **CFA OFF** for Correct Face Attributes and **PROP ON** for Proportional Editing.
+
+Saving a copy to a different file leaves the reminder clock running. Saving the working file or loading another file resets it.

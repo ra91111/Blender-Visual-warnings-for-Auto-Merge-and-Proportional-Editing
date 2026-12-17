@@ -17,3 +17,16 @@ jobs:
           mkdir /tmp/blender
           tar -xf /tmp/blender.tar.xz -C /tmp/blender --strip-components=1
           /tmp/blender/blender --background --factory-startup --python-exit-code 1 --python tests/runtime_smoke.py
+      - name: Check archives and install in a clean profile
+        run: |
+          python3 package_release.py --check
+          ZIP=$(python3 -c 'from package_release import installer; print(installer)')
+          /tmp/blender/blender --command extension validate "$ZIP"
+          /tmp/blender/blender --command extension install-file -r user_default -e "$PWD/$ZIP"
+      - name: Test live draw handlers under Xvfb
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth libegl1 libgl1-mesa-dri
+          timeout 120 xvfb-run -a /tmp/blender/blender --gpu-backend opengl --python-exit-code 1 --python tests/interactive.py

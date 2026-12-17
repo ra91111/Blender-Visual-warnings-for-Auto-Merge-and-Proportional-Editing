@@ -1,6 +1,6 @@
 schema_version = "1.0.0"
 id = "viewport_editing_warning_outline"
-version = "1.0.16"
+version = "1.0.17"
 name = "Viewport Editing Warning Outline"
 tagline = "Visual warnings for modeling settings and unsaved changes"
 maintainer = "Peter Gatchev"

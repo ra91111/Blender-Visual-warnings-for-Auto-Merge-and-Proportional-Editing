@@ -14,7 +14,6 @@ BORDER_WIDTH = 3
 BORDER_INSET = 0
 FONT_SIZE = 11
 TEXT_OFFSET = 2
-TEXT_SPACING = 3
 BORDER_TEXT_GAP = 4
 RED = (1.0, 0.025, 0.025)
 GREEN = (0.1, 1.0, 0.1)
@@ -89,6 +88,10 @@ class VIEWPORTWARNING_Preferences(bpy.types.AddonPreferences):
     correct_face_flash_interval: FloatProperty(name='Flash Interval (Seconds)', default=0.75, min=0.25, max=5.0, update=lambda self, context: _sync_flash_timer())
     save_custom_interval: BoolProperty(name='Use Custom Interval', default=True, update=lambda self, context: _sync_flash_timer())
 
+    automerge_follow_flash: BoolProperty(name='Follow Master Flash', default=True, update=lambda self, context: _sync_flash_timer())
+    soft_selection_follow_flash: BoolProperty(name='Follow Master Flash', default=True, update=lambda self, context: _sync_flash_timer())
+    correct_face_follow_flash: BoolProperty(name='Follow Master Flash', default=True, update=lambda self, context: _sync_flash_timer())
+
     def draw(self, context):
         layout = self.layout
         layout.use_property_split = True
@@ -122,8 +125,13 @@ class VIEWPORTWARNING_Preferences(bpy.types.AddonPreferences):
                 box.prop(self, 'show_uv_soft_selection')
             if prefix in ('automerge', 'soft_selection'):
                 box.prop(self, prefix + '_enabled')
-            for key in ('text', 'outline', 'fade'):
+            for key in ('text', 'outline'):
                 box.prop(self, prefix + '_' + key)
+            if prefix != 'save':
+                box.prop(self, prefix + '_follow_flash')
+            row = box.row()
+            row.enabled = not _master_applies(self, prefix)
+            row.prop(self, prefix + '_fade')
             box.prop(self, prefix + '_custom_interval')
             row = box.row()
             row.enabled = getattr(self, prefix + '_custom_interval')
@@ -182,6 +190,13 @@ def _get_warnings(context, prefs):
 def _save_due(prefs):
     return bool(prefs and prefs.show_save_reminder and bpy.data.is_dirty
                 and monotonic() - _last_save >= prefs.save_reminder_minutes * 60)
+
+
+@persistent
+def _saved(filepath, *_):
+    # Save As Copy supplies the copy path while the active file stays unchanged.
+    if filepath == bpy.data.filepath:
+        _reset_save_clock()
 
 
 @persistent
@@ -322,6 +337,30 @@ def _measure_text(size, message):
     return blf.dimensions(0,message)
 
 
+@lru_cache(maxsize=128)
+def _background_batch(left, bottom, right, top):
+    points = [(left, bottom), (right, bottom), (right, top), (left, top)]
+    return batch_for_shader(_get_shader(), 'TRI_FAN', {'pos': points})
+
+
+_SHORT = {
+    'AUTO MERGE IS ENABLED': ('AUTO MERGE ON', 'MERGE ON'),
+    'SOFT SELECTION IS ENABLED': ('SOFT SELECT ON', 'PROP ON'),
+    'CORRECT FACE ATTRIBUTES IS ENABLED': ('FACE ATTR ON', 'CFA ON'),
+    'CORRECT FACE ATTRIBUTES IS DISABLED': ('FACE ATTR OFF', 'CFA OFF'),
+    SAVE_MESSAGE: ('UNSAVED CHANGES', 'SAVE'),
+}
+
+
+def _fit_label(message, size, available):
+    for label in (message, *_SHORT.get(message, ())):
+        for pixels in range(size, 7, -1):
+            width, height = _measure_text(pixels, label)
+            if width + 8 <= available:
+                return label, pixels, width, height
+    return None
+
+
 def _draw_text(area, region, warnings, thickness=BORDER_WIDTH, font_size=FONT_SIZE, prefs=None, border_count=0):
     depth = ((prefs.edge_offset + (border_count*thickness + max(0,border_count-1)*prefs.outline_gap if prefs.outline_gap else thickness)) if prefs and border_count else 0)
     top = min(_safe_top(area, region, 0, 0), area.y+area.height-region.y-depth-5)
@@ -341,32 +380,27 @@ def _draw_text(area, region, warnings, thickness=BORDER_WIDTH, font_size=FONT_SI
         blf.shadow_offset(font, 1, -1)
         for _, color, message in warnings:
             horizontal = prefs.text_horizontal if prefs else 'CENTER'
-            if horizontal == 'CENTER':
-                # Center against the complete editor, not its unobstructed content.
-                left = area.x - region.x + depth + 5
-                right = area.x + area.width - region.x - depth - 5
-                center = area.x - region.x + area.width / 2
-                half = min(center - max(left, 0), min(right, region.width) - center)
-                left, right = center - half, center + half
-            else:
-                left,right = _text_bounds(area,region,y,y-step)
-                left=max(left,area.x-region.x+depth+5); right=min(right,area.x+area.width-region.x-depth-5)
-            size=font_size
-            while size>=8:
-                width,height=_measure_text(size,message)
-                if width+8<=right-left: break
-                size-=1
-            baseline=y-height-3
-            if baseline<bottom: break
-            if size>=8:
-                horizontal=prefs.text_horizontal if prefs else 'CENTER'
-                x=left+4 if horizontal=='LEFT' else right-width-4 if horizontal=='RIGHT' else (left+right-width)/2
+            left, right = _text_bounds(area, region, y, y - step)
+            left = max(left, area.x - region.x + depth + 5)
+            right = min(right, area.x + area.width - region.x - depth - 5)
+            fitted = _fit_label(message, font_size, right - left)
+            if fitted:
+                message, size, width, height = fitted
+                baseline = y - height - 3
+                if baseline < bottom:
+                    break
+                x = left + 4
+                if horizontal == 'RIGHT':
+                    x = right - width - 4
+                elif horizontal == 'CENTER':
+                    ideal = area.x - region.x + (area.width - width) / 2
+                    x = max(left + 4, min(ideal, right - width - 4))
                 if prefs and prefs.text_background and prefs.background_opacity>0:
                     shader=_get_shader(); blend=gpu.state.blend_get(); depth_test=gpu.state.depth_test_get()
                     try:
                         gpu.state.blend_set('ALPHA'); gpu.state.depth_test_set('NONE')
                         shader.bind(); shader.uniform_float('color',(0,0,0,prefs.background_opacity))
-                        batch_for_shader(shader,'TRI_FAN',{'pos':[(x-4,baseline-3),(x+width+4,baseline-3),(x+width+4,y),(x-4,y)]}).draw(shader)
+                        _background_batch(x - 4, baseline - 3, x + width + 4, y).draw(shader)
                     finally:
                         gpu.state.depth_test_set(depth_test); gpu.state.blend_set(blend)
                 blf.size(font,size)
@@ -382,10 +416,14 @@ def _prefix(message):
     return _PREFIXES[message]
 
 
+def _master_applies(prefs, prefix):
+    return prefix != 'save' and prefs.flash_outline and getattr(prefs, prefix + '_follow_flash')
+
+
 def _interval(prefs, message):
     if not prefs: return None
     prefix=_prefix(message)
-    enabled = prefs.save_fade if prefix == 'save' else (prefs.flash_outline or getattr(prefs, prefix + '_fade'))
+    enabled = _master_applies(prefs, prefix) or getattr(prefs, prefix + '_fade')
     if not enabled: return None
     return getattr(prefs, prefix + '_flash_interval') if getattr(prefs, prefix + '_custom_interval') else prefs.flash_interval
 
@@ -447,7 +485,7 @@ def _enabled(prefs, prefix):
 def _animation_enabled(prefs):
     return prefs.show_outline and prefs.outline_opacity > 0 and any(
         _enabled(prefs,p) and getattr(prefs,p+'_outline') and
-        (prefs.flash_outline or getattr(prefs,p+'_fade'))
+        (_master_applies(prefs, p) or getattr(prefs, p + '_fade'))
         for p in ('automerge','soft_selection','correct_face'))
 
 
@@ -473,7 +511,10 @@ def _flash_tick():
     _previous_due = due
     fast = False
     wm = bpy.context.window_manager
-    if wm and (animate or due or changed):
+    # A shared reminder border obscures all modeling fades.
+    if due and prefs.save_outline and prefs.outline_gap == 0:
+        animate = False
+    if wm and (animate or changed or (due and prefs.save_fade and prefs.save_outline and prefs.show_outline)):
         for window in wm.windows:
             if not window.screen:
                 continue
@@ -495,10 +536,12 @@ def _sync_flash_timer():
     if bpy.app.background:
         return
     prefs = _get_preferences(bpy.context)
-    if bpy.app.timers.is_registered(_flash_tick):
-        bpy.app.timers.unregister(_flash_tick)
-    if _registered and (prefs is None or _animation_enabled(prefs) or _save_visible(prefs)):
+    running = bpy.app.timers.is_registered(_flash_tick)
+    needed = _registered and (prefs is None or _animation_enabled(prefs) or _save_visible(prefs))
+    if needed and not running:
         bpy.app.timers.register(_flash_tick, first_interval=0.1, persistent=True)
+    elif running and not needed:
+        bpy.app.timers.unregister(_flash_tick)
     _redraw_all()
 
 
@@ -506,6 +549,7 @@ def _clear_resources():
     global _shader
     _border_batch.cache_clear()
     _measure_text.cache_clear()
+    _background_batch.cache_clear()
     _shader = None
 
 
@@ -519,9 +563,9 @@ def register():
         return
     try:
         _reset_save_clock()
-        for handlers in (bpy.app.handlers.save_post, bpy.app.handlers.load_post):
-            if _reset_save_clock not in handlers:
-                handlers.append(_reset_save_clock)
+        for handlers, callback in ((bpy.app.handlers.save_post, _saved), (bpy.app.handlers.load_post, _reset_save_clock)):
+            if callback not in handlers:
+                handlers.append(callback)
         for kind in REGION_TYPES:
             try:
                 handle = bpy.types.SpaceView3D.draw_handler_add(_draw_warning, (), kind, 'POST_PIXEL')
@@ -548,9 +592,9 @@ def register():
 def unregister():
     global _registered
     bpy.msgbus.clear_by_owner(_msgbus_owner)
-    for handlers in (bpy.app.handlers.save_post, bpy.app.handlers.load_post):
-        if _reset_save_clock in handlers:
-            handlers.remove(_reset_save_clock)
+    for handlers, callback in ((bpy.app.handlers.save_post, _saved), (bpy.app.handlers.load_post, _reset_save_clock)):
+        if callback in handlers:
+            handlers.remove(callback)
     if bpy.app.timers.is_registered(_flash_tick):
         bpy.app.timers.unregister(_flash_tick)
     for space_type, handle, kind in reversed(_handles):

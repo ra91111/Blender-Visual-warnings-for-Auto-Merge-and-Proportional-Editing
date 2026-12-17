@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.17 — Visibility, reminders and performance
+
+- Keep centered labels clear of sidebars and shorten them in narrow editors while preserving the enabled or disabled state.
+- Keep the reminder clock running when saving a copy to a different path.
+- Add a Follow Master Flash switch for each modeling warning. Existing master behavior remains the default.
+- Suspend hidden modeling animations behind a static shared reminder. Reuse text background geometry and avoid redundant timer restarts.
+- Expand regression coverage and add a packaging script that verifies both ZIPs against the repository.
+
 ## Upgrading from 1.0.1 to 1.0.16
 
 The original red Auto Merge and green Proportional Editing warnings now work alongside a yellow Correct Face Attributes warning and an optional teal save reminder. Proportional Editing also appears in the UV Editor during mesh editing.
