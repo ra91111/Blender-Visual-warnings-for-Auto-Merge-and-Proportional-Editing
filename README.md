@@ -24,7 +24,7 @@ Set **Outline Gap** above zero to see separate borders. The reminder stays on th
 - Auto Merge outline takes priority over green and yellow; unsaved changes retains highest priority.
 
 ## Testing
-[GitHub Actions](https://github.com/ra91111/Blender-Visual-warnings-for-Auto-Merge-and-Proportional-Editing/actions) runs Blender 4.5.18 and 5.3.1 in background mode. The tests exercise registration, mesh editing settings, simulated UV contexts and outline order. The draw order checks use a simulated GPU and do not verify rendered pixels.
+[GitHub Actions](https://github.com/ra91111/Blender-Visual-warnings-for-Auto-Merge-and-Proportional-Editing/actions) runs Blender 4.5.18 and 5.3.1 in background mode. The tests exercise registration, mesh editing settings, simulated UV contexts and outline order. The draw order checks use a simulated GPU. A separate Xvfb test installs the ZIP and exercises both editors with software OpenGL, including live callbacks, timers and cleanup. It does not compare screenshots.
 
 ## License
 GPL-3.0-or-later.

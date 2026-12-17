@@ -9,4 +9,4 @@ For a release, update the manifest, README and changelog, then run Python 3.11 o
     python3 package_release.py
     python3 package_release.py --check
 
-Commit both ZIPs with their matching sources. The interactive test requires a fresh Blender profile with the extension installed and enabled. It changes the scene and exits Blender.
+Commit both ZIPs with their matching sources. The interactive test requires a fresh Blender profile with the extension installed and enabled. Set VIEWPORT_WARNING_TEST=1 only in this isolated test environment. The test changes the scene and exits Blender without saving.

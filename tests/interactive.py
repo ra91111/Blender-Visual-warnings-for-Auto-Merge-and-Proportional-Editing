@@ -1,6 +1,9 @@
 """Run in a disposable Blender UI session with the extension installed."""
 import bpy
 import sys
+import os
+if os.environ.get("VIEWPORT_WARNING_TEST") != "1":
+    raise RuntimeError("Only run in a disposable test session")
 
 module = next(m for name, m in sys.modules.copy().items()
               if name.endswith('.viewport_editing_warning_outline'))
@@ -32,4 +35,12 @@ assert not module._handles and not bpy.app.timers.is_registered(module._flash_ti
 assert module._saved not in bpy.app.handlers.save_post
 module.register()
 print('PASS: interactive draw, UV, timers and handlers')
-bpy.ops.wm.quit_blender()
+bpy.context.preferences.view.use_save_prompt = False
+
+
+def finish():
+    bpy.ops.wm.quit_blender()
+    return None
+
+
+bpy.app.timers.register(finish, first_interval=0.5)
